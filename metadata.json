@@ -1,0 +1,6 @@
+{
+  "name": "Signaler un souci | EHTL Informatique",
+  "description": "Outil de signalement rapide d'incidents et de demandes informatiques pour les enseignants de l'EHTL.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
