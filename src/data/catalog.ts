@@ -25,6 +25,7 @@ export const CATEGORIES: CategoryItem[] = [
       placeholder: 'Ex. 12',
       big: true,
       required: true,
+      inputMode: 'numeric',
       shortLabel: 'N° machine',
     },
     probs: [

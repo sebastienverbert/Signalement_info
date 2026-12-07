@@ -2,11 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Camera,
   Check,
   Copy,
+  Download,
+  Image as ImageIcon,
   Mail,
   MessageSquarePlus,
   RotateCcw,
+  Share2,
+  Trash2,
 } from 'lucide-react';
 import {
   BEFORE_PRESETS,
@@ -18,9 +23,19 @@ import {
   SUPPORT_EMAIL,
   TODAY_MOMENTS,
 } from '../data/catalog';
-import { ImpactLevel, ReportState, SavedReportRecord, WizardStepId } from '../types';
+import {
+  ImpactLevel,
+  RecentPlace,
+  ReportPhoto,
+  ReportState,
+  SavedReportRecord,
+  WizardStepId,
+} from '../types';
 import {
   buildMailData,
+  canShareFile,
+  compressImageFile,
+  copyImageToClipboard,
   copyTextToClipboard,
   formatEquipment,
   formatLocation,
@@ -32,9 +47,12 @@ import { SummarySidebar } from './SummarySidebar';
 
 interface WizardViewProps {
   state: ReportState;
+  photo: ReportPhoto | null;
+  recentPlaces: RecentPlace[];
   steps: WizardStepId[];
   stepIndex: number;
   onUpdateState: (updater: (prev: ReportState) => ReportState) => void;
+  onPhotoChange: (photo: ReportPhoto | null) => void;
   onGoToStep: (index: number) => void;
   onReset: () => void;
   onRecordSaved: (record: SavedReportRecord) => void;
@@ -42,19 +60,26 @@ interface WizardViewProps {
 
 export function WizardView({
   state,
+  photo,
+  recentPlaces,
   steps,
   stepIndex,
   onUpdateState,
+  onPhotoChange,
   onGoToStep,
   onReset,
   onRecordSaved,
 }: WizardViewProps) {
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState<boolean>(false);
+  const [photoCopied, setPhotoCopied] = useState<boolean>(false);
   const [todayTime, setTodayTime] = useState<string>('');
   const [beforeDate, setBeforeDate] = useState<string>('');
   const [beforeNote, setBeforeNote] = useState<string>('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentStepId = steps[stepIndex] ?? 'cat';
   const currentCat = getCategoryById(state.cat);
@@ -213,7 +238,7 @@ export function WizardView({
     });
   };
 
-  const saveHistoryRecord = (channel: 'mail' | 'copy') => {
+  const saveHistoryRecord = (channel: 'mail' | 'copy' | 'share') => {
     const mail = buildMailData(state);
     const record: SavedReportRecord = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -225,16 +250,81 @@ export function WizardView({
       problem: state.prob ?? '',
       location: formatLocation(state),
       channel,
+      photoName: photo?.name,
       stateSnapshot: { ...state, essais: [...state.essais] },
     };
     onRecordSaved(record);
     return mail;
   };
 
+  const handlePhotoSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const rawFile = files[0];
+    if (!rawFile.type.startsWith('image/')) {
+      setFeedbackMsg('Veuillez sélectionner un fichier image (JPG, PNG, HEIC…).');
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const processed = await compressImageFile(rawFile);
+      onPhotoChange(processed);
+      onUpdateState((prev) => ({ ...prev, photoName: processed.name }));
+      setPhotoCopied(false);
+    } finally {
+      setPhotoBusy(false);
+      if (cameraInputRef.current) cameraInputRef.current.value = '';
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    onPhotoChange(null);
+    onUpdateState((prev) => ({ ...prev, photoName: null }));
+    setPhotoCopied(false);
+  };
+
+  const handleCopyPhoto = async () => {
+    if (!photo) return;
+    const ok = await copyImageToClipboard(photo.file);
+    if (ok) {
+      setPhotoCopied(true);
+      setFeedbackMsg(
+        'Image copiée dans le presse-papiers. Vous pouvez la coller directement (Ctrl+V / Coller) dans votre e-mail.'
+      );
+      window.setTimeout(() => setPhotoCopied(false), 3000);
+    } else {
+      setFeedbackMsg(
+        "Copie d'image directe non supportée par ce navigateur : utilisez « Télécharger » ou « Partager avec la photo »."
+      );
+    }
+  };
+
+  const handleShareWithPhoto = async () => {
+    if (!photo) return;
+    const mail = saveHistoryRecord('share');
+    try {
+      await navigator.share({
+        title: mail.subject,
+        text: `${mail.subject}\n\nÀ : ${SUPPORT_EMAIL}\n\n${mail.body}`,
+        files: [photo.file],
+      });
+      setFeedbackMsg(
+        `Partage ouvert avec la photo jointe. Sélectionnez votre messagerie pour envoyer à ${SUPPORT_EMAIL}.`
+      );
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setFeedbackMsg(
+        `Le partage direct a été annulé ou indisponible. Utilisez « Envoyer à l'informatique » puis joignez l'image.`
+      );
+    }
+  };
+
   const handleSendMail = () => {
     const mail = saveHistoryRecord('mail');
     setFeedbackMsg(
-      `Votre messagerie s'ouvre vers ${SUPPORT_EMAIL}. Vérifiez le message puis appuyez sur Envoyer, ou utilisez « Copier le message ».`
+      photo
+        ? `Votre messagerie s'ouvre vers ${SUPPORT_EMAIL}. Pensez à coller ou joindre la photo « ${photo.name} » avant d'appuyer sur Envoyer.`
+        : `Votre messagerie s'ouvre vers ${SUPPORT_EMAIL}. Vérifiez le message puis appuyez sur Envoyer, ou utilisez « Copier le message ».`
     );
     try {
       window.location.href = mail.mailtoHref;
@@ -249,7 +339,9 @@ export function WizardView({
     const ok = await copyTextToClipboard(fullText);
     if (ok) {
       setFeedbackMsg(
-        `Message copié. Collez-le simplement dans un e-mail adressé à ${SUPPORT_EMAIL}.`
+        photo
+          ? `Message copié. Collez-le dans votre e-mail vers ${SUPPORT_EMAIL}, puis ajoutez la photo.`
+          : `Message copié. Collez-le simplement dans un e-mail adressé à ${SUPPORT_EMAIL}.`
       );
     } else {
       setFeedbackMsg(
@@ -325,6 +417,57 @@ export function WizardView({
             />
           ))}
         </div>
+
+        {/* Discreet clickable summary strip for mobile/tablet viewports */}
+        {stepIndex > 0 && currentStepId !== 'recap' && (
+          <div className="lg:hidden mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6E6E73]">
+            {formatEquipment(state) && (
+              <button
+                type="button"
+                onClick={() => onGoToStep(0)}
+                className="font-semibold text-[#253746] hover:text-[#BA7200] underline decoration-black/15 underline-offset-2"
+              >
+                {formatEquipment(state)}
+              </button>
+            )}
+            {state.prob && steps.indexOf('prob') > -1 && steps.indexOf('prob') < stepIndex && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => onGoToStep(steps.indexOf('prob'))}
+                  className="font-medium text-[#253746] hover:text-[#BA7200] underline decoration-black/15 underline-offset-2"
+                >
+                  {state.prob}
+                </button>
+              </>
+            )}
+            {formatLocation(state) && steps.indexOf('lieu') > -1 && steps.indexOf('lieu') < stepIndex && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => onGoToStep(steps.indexOf('lieu'))}
+                  className="font-medium text-[#253746] hover:text-[#BA7200] underline decoration-black/15 underline-offset-2"
+                >
+                  {formatLocation(state)}
+                </button>
+              </>
+            )}
+            {state.impact && steps.indexOf('impact') > -1 && steps.indexOf('impact') < stepIndex && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => onGoToStep(steps.indexOf('impact'))}
+                  className="font-medium text-[#253746] hover:text-[#BA7200] underline decoration-black/15 underline-offset-2"
+                >
+                  {state.impact}
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Main 2-column workspace on desktop */}
@@ -465,6 +608,7 @@ export function WizardView({
                     id="detail-field"
                     ref={inputRef}
                     type="text"
+                    inputMode={currentCat.detail.inputMode ?? 'text'}
                     autoComplete="off"
                     value={state.detail}
                     onChange={(e) =>
@@ -553,6 +697,31 @@ export function WizardView({
               <p className="mt-2 text-base sm:text-lg text-[#6E6E73]">
                 Touchez le lieu, puis précisez la salle si besoin.
               </p>
+
+              {recentPlaces.length > 0 && (
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-[#6E6E73] mr-1">
+                    Derniers lieux :
+                  </span>
+                  {recentPlaces.map((place, idx) => (
+                    <button
+                      key={`${place.lieu}-${place.salle}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        onUpdateState((prev) => ({
+                          ...prev,
+                          lieu: place.lieu,
+                          salle: place.salle,
+                        }));
+                        goNext();
+                      }}
+                      className="px-3.5 py-2 min-h-[38px] rounded-full border border-[#253746]/15 bg-white/85 text-xs sm:text-sm font-semibold text-[#253746] hover:bg-[#EDC16B]/30 hover:border-[#BA7200] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {place.salle ? `${place.lieu} · ${place.salle}` : place.lieu}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="mt-7 grid grid-cols-2 sm:grid-cols-3 gap-4">
                 {LIEUX.map((lieu) => {
@@ -1121,9 +1290,115 @@ export function WizardView({
                     className="w-full rounded-2xl border border-[#D2D2D7] bg-white/95 px-4 py-3 text-base text-[#1D1D1F] placeholder:text-[#AEAEB2] focus:border-[#BA7200] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#EDC16B]/50 transition-all"
                   />
                 </div>
+
+                {/* Optional photo attachment section */}
+                <div className="px-6 py-5 bg-white/40 border-t border-black/[0.06]">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#253746] mb-3">
+                    <Camera className="w-4 h-4 text-[#BA7200] shrink-0" aria-hidden="true" />
+                    <span>Ajouter une photo du problème (facultatif)</span>
+                  </div>
+
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="sr-only"
+                    onChange={(e) => handlePhotoSelected(e.target.files)}
+                  />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => handlePhotoSelected(e.target.files)}
+                  />
+
+                  {!photo ? (
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        disabled={photoBusy}
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="inline-flex items-center justify-center gap-2.5 px-5 py-3 min-h-[46px] rounded-2xl border border-[#253746]/20 bg-white/90 text-[#253746] text-sm font-semibold hover:bg-[#EDC16B]/25 hover:border-[#BA7200] active:scale-[0.98] disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
+                      >
+                        <Camera className="w-5 h-5 text-[#BA7200]" aria-hidden="true" />
+                        <span>{photoBusy ? 'Préparation…' : 'Prendre une photo'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={photoBusy}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center justify-center gap-2.5 px-5 py-3 min-h-[46px] rounded-2xl border border-[#253746]/20 bg-white/90 text-[#253746] text-sm font-semibold hover:bg-[#EDC16B]/25 hover:border-[#BA7200] active:scale-[0.98] disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
+                      >
+                        <ImageIcon className="w-5 h-5 text-[#253746]" aria-hidden="true" />
+                        <span>Choisir une image</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-black/[0.08] bg-white/85 p-3.5 flex flex-col sm:flex-row sm:items-center gap-4">
+                      <img
+                        src={photo.previewUrl}
+                        alt={`Aperçu de ${photo.name}`}
+                        referrerPolicy="no-referrer"
+                        className="w-24 h-24 rounded-xl object-cover border border-black/[0.08] shrink-0 bg-[#F6F5F1]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-sm text-[#253746] truncate">
+                          {photo.name}
+                        </div>
+                        <div className="mt-0.5 text-xs font-mono-code text-[#6E6E73]">
+                          {photo.sizeLabel} · Compressée pour l&apos;envoi
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCopyPhoto}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-full border border-[#253746]/20 bg-white text-xs font-semibold text-[#253746] hover:bg-[#EDC16B]/25 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <Copy className="w-3.5 h-3.5 text-[#BA7200]" aria-hidden="true" />
+                            <span>
+                              {photoCopied ? 'Image copiée' : "Copier l'image"}
+                            </span>
+                          </button>
+
+                          <a
+                            href={photo.previewUrl}
+                            download={photo.name}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-full border border-[#253746]/20 bg-white text-xs font-semibold text-[#253746] hover:bg-black/[0.03] transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <Download className="w-3.5 h-3.5 text-[#253746]" aria-hidden="true" />
+                            <span>Télécharger</span>
+                          </a>
+
+                          <button
+                            type="button"
+                            onClick={handleRemovePhoto}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-full text-xs font-medium text-[#6E6E73] hover:text-[#BE582C] hover:bg-[#BE582C]/10 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Retirer</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="mt-6 flex flex-wrap gap-3">
+                {photo && canShareFile(photo.file) && (
+                  <button
+                    type="button"
+                    onClick={handleShareWithPhoto}
+                    className="inline-flex items-center justify-center gap-2 px-7 py-3.5 min-h-[50px] rounded-full bg-[#253746] text-white text-sm sm:text-base font-bold hover:bg-[#1C2B37] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BA7200]"
+                  >
+                    <Share2 className="w-4 h-4 text-[#EDC16B]" aria-hidden="true" />
+                    <span>Partager avec la photo</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleSendMail}

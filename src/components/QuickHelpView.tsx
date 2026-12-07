@@ -1,12 +1,16 @@
-import { ArrowRight, Mail } from 'lucide-react';
+import { ArrowRight, Mail, QrCode } from 'lucide-react';
 import { QUICK_TIPS, SUPPORT_EMAIL } from '../data/catalog';
 import { CategoryIcon } from './CategoryIcon';
 
 interface QuickHelpViewProps {
   onStartReport: () => void;
+  onTestQueryPrefill: (queryString: string) => void;
 }
 
-export function QuickHelpView({ onStartReport }: QuickHelpViewProps) {
+export function QuickHelpView({
+  onStartReport,
+  onTestQueryPrefill,
+}: QuickHelpViewProps) {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-11">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-black/[0.08]">
@@ -61,6 +65,42 @@ export function QuickHelpView({ onStartReport }: QuickHelpViewProps) {
             </ol>
           </article>
         ))}
+      </div>
+
+      {/* QR code prefill tester & documentation */}
+      <div className="mt-7 glass-panel rounded-3xl border border-black/[0.07] p-6 sm:p-7 shadow-[0_4px_20px_rgba(37,55,70,0.04)]">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#EDC16B]/35 text-[#253746] flex items-center justify-center shrink-0">
+            <QrCode className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#253746]">
+              Liens rapides pour QR codes (chariots &amp; salles)
+            </h2>
+            <p className="text-xs sm:text-sm text-[#6E6E73]">
+              Ajoutez ces paramètres à l&apos;adresse de l&apos;application pour pré-remplir le matériel ou la salle dès le scan.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={() => onTestQueryPrefill('?cat=portable&sub=Chariot%20A')}
+            className="px-4 py-2 min-h-[40px] rounded-full border border-[#253746]/20 bg-white text-xs sm:text-sm font-semibold text-[#253746] hover:bg-[#EDC16B]/30 hover:border-[#BA7200] transition-colors whitespace-nowrap"
+          >
+            Tester : Chariot A (?cat=portable&amp;sub=Chariot%20A)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onTestQueryPrefill('?cat=projo&lieu=Salle%20de%20classe&salle=B12')
+            }
+            className="px-4 py-2 min-h-[40px] rounded-full border border-[#253746]/20 bg-white text-xs sm:text-sm font-semibold text-[#253746] hover:bg-[#EDC16B]/30 hover:border-[#BA7200] transition-colors whitespace-nowrap"
+          >
+            Tester : Projecteur · Salle B12
+          </button>
+        </div>
       </div>
 
       <div className="mt-7 bg-[#253746] text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-[0_12px_32px_rgba(37,55,70,0.14)]">

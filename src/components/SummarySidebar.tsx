@@ -128,6 +128,15 @@ export function SummarySidebar({
           },
         ]
       : []),
+    ...(state.photoName
+      ? [
+          {
+            stepId: 'recap' as WizardStepId,
+            label: 'Photo',
+            value: state.photoName,
+          },
+        ]
+      : []),
   ];
 
   return (

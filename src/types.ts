@@ -59,6 +59,7 @@ export interface CategoryDetailConfig {
   big?: boolean;
   required?: boolean;
   textarea?: boolean;
+  inputMode?: 'numeric' | 'text';
   shortLabel: string;
 }
 
@@ -89,6 +90,13 @@ export interface ImpactOption {
   subtitle: string;
 }
 
+export interface ReportPhoto {
+  file: File;
+  previewUrl: string;
+  name: string;
+  sizeLabel: string;
+}
+
 export interface ReportState {
   cat: string | null;
   sub: string | null;
@@ -103,6 +111,7 @@ export interface ReportState {
   nom: string;
   email: string;
   comm: string;
+  photoName?: string | null;
 }
 
 export type WizardStepId =
@@ -126,8 +135,14 @@ export interface SavedReportRecord {
   equipment: string;
   problem: string;
   location: string;
-  channel: 'mail' | 'copy';
+  channel: 'mail' | 'copy' | 'share';
+  photoName?: string;
   stateSnapshot: ReportState;
+}
+
+export interface RecentPlace {
+  lieu: string;
+  salle: string;
 }
 
 export type AppView = 'wizard' | 'history' | 'help';

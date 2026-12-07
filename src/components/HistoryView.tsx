@@ -129,8 +129,16 @@ export function HistoryView({
                           <span>
                             {rec.channel === 'mail'
                               ? 'Ouvert dans Mail'
-                              : 'Copié dans le presse-papiers'}
+                              : rec.channel === 'share'
+                                ? 'Partagé avec photo'
+                                : 'Copié dans le presse-papiers'}
                           </span>
+                          {rec.photoName && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Photo : {rec.photoName}</span>
+                            </>
+                          )}
                           <span aria-hidden="true">·</span>
                           <span>{rec.location}</span>
                         </div>
